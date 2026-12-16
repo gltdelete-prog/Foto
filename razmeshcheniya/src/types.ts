@@ -6,9 +6,18 @@ export type Store = {
   order: number;
 };
 
+export type CountField = 'places' | 'big' | 'small';
+
+export type CountTriple = {
+  places: number;
+  big: number;
+  small: number;
+};
+
 export type Placement = {
   storeId: string;
   storeName: string;
+  places?: number;
   big: number;
   small: number;
 };
@@ -19,7 +28,7 @@ export type DayRecord = {
   placements: Placement[];
 };
 
-export type Counts = Record<string, { big: number; small: number }>;
+export type Counts = Record<string, CountTriple>;
 
 export type Draft = {
   date: string;
@@ -43,11 +52,12 @@ export type Stats = {
 export type Entry = {
   id: string;
   name: string;
+  places: number;
   big: number;
   small: number;
   orphan: boolean;
 };
 
-export const ZERO = { big: 0, small: 0 } as const;
+export const ZERO: CountTriple = { places: 0, big: 0, small: 0 };
 
 export const MAX_COUNT = 999;

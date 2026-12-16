@@ -13,6 +13,7 @@ import { addDays, formatDots, isIsoDate, todayIso } from './dates';
 import {
   addStore as addStoreToList,
   baselineCounts,
+  isActiveCount,
   buildDayRecord,
   countsEqual,
   entriesFor,
@@ -23,7 +24,7 @@ import {
 } from './model';
 import { formatReport } from './report';
 import { loadPersisted, parseBackup, writeStorage } from './storage';
-import type { Counts, DayRecord, Entry, Persisted, Stats, Store, View } from './types';
+import { ZERO, type CountField, type Counts, type DayRecord, type Entry, type Persisted, type Stats, type Store, type View } from './types';
 
 export type ToastTone = 'ok' | 'err';
 
@@ -54,7 +55,7 @@ type AppContextValue = {
   toast: ToastState | null;
   modal: ModalState | null;
   requestDate: (iso: string, nextView?: View) => void;
-  adjust: (id: string, field: 'big' | 'small', delta: number) => void;
+  adjust: (id: string, field: CountField, delta: number) => void;
   save: (copy: boolean) => Promise<void>;
   openDay: (iso: string) => void;
   copySavedDay: (iso: string) => Promise<void>;
@@ -231,9 +232,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [applyDate],
   );
 
-  const adjust = useCallback((id: string, field: 'big' | 'small', delta: number) => {
+  const adjust = useCallback((id: string, field: CountField, delta: number) => {
     setCounts((prev) => {
-      const current = prev[id] ?? { big: 0, small: 0 };
+      const current = prev[id] ?? { ...ZERO };
       const nextValue = Math.max(0, Math.min(999, current[field] + delta));
       if (nextValue === current[field]) return prev;
       return { ...prev, [id]: { ...current, [field]: nextValue } };
@@ -257,12 +258,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         const lines = saved.record.placements.map((item) => ({
           name: item.storeName,
+          places: item.places,
           big: item.big,
           small: item.small,
         }));
         const text = formatReport(saved.date, lines);
         const copied = await copyText(text);
-        const active = lines.some((line) => line.big > 0 || line.small > 0);
+        const active = lines.some((line) => isActiveCount(line));
         if (copied) {
           notify('ok', active ? 'Сохранено и скопировано' : 'Сохранено. Размещений нет — скопирован заголовок');
         } else {
@@ -285,7 +287,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       const text = formatReport(
         iso,
-        day.placements.map((item) => ({ name: item.storeName, big: item.big, small: item.small })),
+        day.placements.map((item) => ({
+          name: item.storeName,
+          places: item.places,
+          big: item.big,
+          small: item.small,
+        })),
       );
       const copied = await copyText(text);
       if (copied) notify('ok', 'Скопировано');
@@ -312,7 +319,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       const created = result.stores[result.stores.length - 1];
       const nextCounts = created
-        ? { ...countsRef.current, [created.id]: { big: 0, small: 0 } }
+        ? { ...countsRef.current, [created.id]: { ...ZERO } }
         : countsRef.current;
       countsRef.current = nextCounts;
       setCounts(nextCounts);
@@ -454,13 +461,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       askDeleteStore: (id: string) => {
         const store = dataRef.current.stores.find((item) => item.id === id);
         if (!store) return;
-        const current = countsRef.current[id] ?? { big: 0, small: 0 };
+        const current = countsRef.current[id] ?? { ...ZERO };
         const savedToday = dataRef.current.days[dateRef.current]?.placements.some((item) => item.storeId === id);
         setModal({
           kind: 'delete-store',
           id,
           name: store.name,
-          unsavedOnly: (current.big > 0 || current.small > 0) && !savedToday,
+          unsavedOnly: isActiveCount(current) && !savedToday,
         });
       },
       addStore,

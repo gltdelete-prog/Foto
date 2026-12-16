@@ -1,6 +1,17 @@
 import { isIsoDate } from './dates';
 import { seedStores } from './seed';
-import { MAX_COUNT, ZERO, type Counts, type DayRecord, type Entry, type Persisted, type Placement, type Stats, type Store } from './types';
+import {
+  MAX_COUNT,
+  ZERO,
+  type CountTriple,
+  type Counts,
+  type DayRecord,
+  type Entry,
+  type Persisted,
+  type Placement,
+  type Stats,
+  type Store,
+} from './types';
 
 export function createId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -13,6 +24,26 @@ export function clampCount(value: unknown): number {
   const number = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(number)) return 0;
   return Math.max(0, Math.min(MAX_COUNT, Math.trunc(number)));
+}
+
+export function readCount(
+  source: { places?: unknown; big?: unknown; small?: unknown } | undefined,
+  legacySum = false,
+): CountTriple {
+  const big = clampCount(source?.big ?? 0);
+  const small = clampCount(source?.small ?? 0);
+  const places =
+    source && typeof source.places === 'number'
+      ? clampCount(source.places)
+      : legacySum
+        ? Math.min(MAX_COUNT, big + small)
+        : 0;
+  return { places, big, small };
+}
+
+export function isActiveCount(value: { places?: number; big?: number; small?: number } | undefined): boolean {
+  if (!value) return false;
+  return (value.places ?? 0) > 0 || (value.big ?? 0) > 0 || (value.small ?? 0) > 0;
 }
 
 export function normalizeName(name: string): string {
@@ -70,19 +101,12 @@ export function baselineCounts(stores: Store[], day: DayRecord | undefined): Cou
   const counts: Counts = {};
   const saved = new Map((day?.placements ?? []).map((placement) => [placement.storeId, placement]));
   for (const store of stores) {
-    const placement = saved.get(store.id);
-    counts[store.id] = {
-      big: clampCount(placement?.big ?? 0),
-      small: clampCount(placement?.small ?? 0),
-    };
+    counts[store.id] = readCount(saved.get(store.id), true);
   }
   const ids = new Set(stores.map((store) => store.id));
   for (const placement of day?.placements ?? []) {
     if (ids.has(placement.storeId)) continue;
-    counts[placement.storeId] = {
-      big: clampCount(placement.big),
-      small: clampCount(placement.small),
-    };
+    counts[placement.storeId] = readCount(placement, true);
   }
   return counts;
 }
@@ -92,7 +116,7 @@ export function countsEqual(a: Counts, b: Counts): boolean {
   for (const id of ids) {
     const left = a[id] ?? ZERO;
     const right = b[id] ?? ZERO;
-    if (left.big !== right.big || left.small !== right.small) return false;
+    if ((left.places ?? 0) !== (right.places ?? 0) || left.big !== right.big || left.small !== right.small) return false;
   }
   return true;
 }
@@ -103,7 +127,7 @@ export function overlayDraft(base: Counts, draft: Counts | undefined, stores: St
   const known = new Set([...Object.keys(base), ...stores.map((store) => store.id)]);
   for (const [id, value] of Object.entries(draft)) {
     if (!known.has(id)) continue;
-    next[id] = { big: clampCount(value.big), small: clampCount(value.small) };
+    next[id] = readCount(value, true);
   }
   return next;
 }
@@ -111,45 +135,42 @@ export function overlayDraft(base: Counts, draft: Counts | undefined, stores: St
 export function entriesFor(stores: Store[], day: DayRecord | undefined, counts: Counts): Entry[] {
   const saved = new Map((day?.placements ?? []).map((placement) => [placement.storeId, placement]));
   const list: Entry[] = reindex(stores).map((store) => {
-    const value = counts[store.id];
-    const placement = saved.get(store.id);
+    const value = counts[store.id] ?? readCount(saved.get(store.id), true);
     return {
       id: store.id,
       name: store.name,
-      big: value?.big ?? placement?.big ?? 0,
-      small: value?.small ?? placement?.small ?? 0,
+      ...value,
       orphan: false,
     };
   });
   const ids = new Set(stores.map((store) => store.id));
   for (const placement of day?.placements ?? []) {
     if (ids.has(placement.storeId)) continue;
-    const value = counts[placement.storeId];
-    const big = value?.big ?? placement.big;
-    const small = value?.small ?? placement.small;
-    const savedActive = placement.big > 0 || placement.small > 0;
-    if (!savedActive && big === 0 && small === 0) continue;
+    const value = counts[placement.storeId] ?? readCount(placement, true);
+    if (!isActiveCount(readCount(placement, true)) && !isActiveCount(value)) continue;
     list.push({
       id: placement.storeId,
       name: placement.storeName,
-      big,
-      small,
+      ...value,
       orphan: true,
     });
   }
   return list;
 }
 
-export function summarize(entries: Array<{ big: number; small: number }>): Stats {
+export function summarize(entries: Array<{ places?: number; big: number; small: number }>): Stats {
+  let places = 0;
   let big = 0;
   let small = 0;
   let stores = 0;
   for (const entry of entries) {
+    const count = entry.places ?? 0;
+    places += count;
     big += entry.big;
     small += entry.small;
-    if (entry.big > 0 || entry.small > 0) stores += 1;
+    if (count > 0 || entry.big > 0 || entry.small > 0) stores += 1;
   }
-  return { big, small, total: big + small, stores };
+  return { big, small, total: places, stores };
 }
 
 export function buildDayRecord(
@@ -162,20 +183,19 @@ export function buildDayRecord(
   const placements: Placement[] = reindex(stores).map((store) => ({
     storeId: store.id,
     storeName: store.name,
-    big: clampCount(counts[store.id]?.big ?? 0),
-    small: clampCount(counts[store.id]?.small ?? 0),
+    ...readCount(counts[store.id]),
   }));
   const ids = new Set(stores.map((store) => store.id));
   for (const placement of previous?.placements ?? []) {
     if (ids.has(placement.storeId)) continue;
-    const big = clampCount(counts[placement.storeId]?.big ?? placement.big);
-    const small = clampCount(counts[placement.storeId]?.small ?? placement.small);
-    if (big === 0 && small === 0) continue;
+    const next = counts[placement.storeId]
+      ? readCount(counts[placement.storeId], true)
+      : readCount(placement, true);
+    if (!isActiveCount(next)) continue;
     placements.push({
       storeId: placement.storeId,
       storeName: placement.storeName,
-      big,
-      small,
+      ...next,
     });
   }
   return { date, savedAt, placements };
@@ -227,8 +247,7 @@ export function sanitizePersisted(input: unknown): Persisted | null {
         placements.push({
           storeId,
           storeName,
-          big: clampCount(placement.big),
-          small: clampCount(placement.small),
+          ...readCount(placement, typeof placement.places !== 'number'),
         });
       }
       days[key] = {
@@ -247,7 +266,7 @@ export function sanitizePersisted(input: unknown): Persisted | null {
       for (const [id, value] of Object.entries(row.counts as Record<string, unknown>)) {
         if (!value || typeof value !== 'object') continue;
         const pair = value as Record<string, unknown>;
-        counts[id] = { big: clampCount(pair.big), small: clampCount(pair.small) };
+        counts[id] = readCount(pair, typeof pair.places !== 'number');
       }
       draft = { date: row.date, counts };
     }

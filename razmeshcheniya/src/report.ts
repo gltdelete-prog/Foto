@@ -1,5 +1,6 @@
 export type ReportLine = {
   name: string;
+  places?: number;
   big: number;
   small: number;
 };
@@ -29,13 +30,21 @@ export function formatDotsFromIso(iso: string): string {
   return `${day}.${month}.${year}`;
 }
 
+function resolvedPlaces(line: ReportLine): number {
+  return typeof line.places === 'number' ? line.places : line.big + line.small;
+}
+
 export function formatReport(dateIso: string, lines: ReportLine[]): string {
   const header = `СПИСОК РАЗМЕЩЕНИЙ — ${formatDotsFromIso(dateIso)}`;
-  const active = lines.filter((line) => line.big > 0 || line.small > 0);
+  const active = lines.filter((line) => resolvedPlaces(line) > 0 || line.big > 0 || line.small > 0);
   if (active.length === 0) return header;
   const body = active.map((line, index) => {
-    const total = line.big + line.small;
-    return `${index + 1}. ${line.name} — ${total} ${pluralPlaces(total)} — ${formatBreakdown(line.big, line.small)}`;
+    const parts = [`${index + 1}. ${line.name}`];
+    const places = resolvedPlaces(line);
+    if (places > 0) parts.push(`${places} ${pluralPlaces(places)}`);
+    const breakdown = formatBreakdown(line.big, line.small);
+    if (breakdown) parts.push(breakdown);
+    return parts.join(' — ');
   });
   return [header, '', ...body].join('\n');
 }

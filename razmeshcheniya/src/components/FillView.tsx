@@ -2,7 +2,7 @@ import { Search, X } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
 import { useApp } from '../context';
 import { matchesQuery } from '../model';
-import type { Entry } from '../types';
+import type { CountField, Entry } from '../types';
 import { CalendarBar } from './CalendarBar';
 import { Stepper } from './Stepper';
 
@@ -11,16 +11,24 @@ const StoreCard = memo(function StoreCard({
   onAdjust,
 }: {
   entry: Entry;
-  onAdjust: (id: string, field: 'big' | 'small', delta: number) => void;
+  onAdjust: (id: string, field: CountField, delta: number) => void;
 }) {
-  const total = entry.big + entry.small;
+  const filled = entry.places > 0 || entry.big > 0 || entry.small > 0;
+  const pill = entry.places > 0 ? entry.places : entry.big + entry.small;
   return (
-    <article className={total > 0 ? 'card active' : 'card'} data-store={entry.name}>
+    <article className={filled ? 'card active' : 'card'} data-store={entry.name}>
       <header className="card-head">
         <h3>{entry.name}</h3>
-        {total > 0 ? <span className="pill">{total}</span> : null}
+        {pill > 0 ? <span className="pill">{pill}</span> : null}
       </header>
       {entry.orphan ? <p className="orphan-note">Нет в справочнике, в этом дне останется</p> : null}
+      <div className="lane places">
+        <div className="lane-title">
+          <span className="badge">№</span>
+          <span>Места</span>
+        </div>
+        <Stepper value={entry.places} label={`${entry.name}, места`} onChange={(delta) => onAdjust(entry.id, 'places', delta)} />
+      </div>
       <div className="lane big">
         <div className="lane-title">
           <span className="badge">Б</span>

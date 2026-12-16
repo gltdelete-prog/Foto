@@ -103,7 +103,7 @@ describe('stores', () => {
     expect(record.placements.find((item) => item.storeId === 'gone')?.storeName).toBe('Старый магазин');
     expect(record.placements.find((item) => item.storeId === first.id)?.storeName).toBe('Лахта Центр');
 
-    counts.gone = { big: 0, small: 0 };
+    counts.gone = { places: 0, big: 0, small: 0 };
     const cleared = buildDayRecord('2026-12-16', remaining, counts, previous, '2026-12-16T12:00:00.000Z');
     expect(cleared.placements.find((item) => item.storeId === 'gone')).toBeUndefined();
   });
@@ -112,14 +112,15 @@ describe('stores', () => {
 describe('counts', () => {
   it('считает статистику и считает день изменённым только при разнице', () => {
     const stats = summarize([
-      { big: 2, small: 1 },
-      { big: 0, small: 0 },
-      { big: 0, small: 1 },
+      { places: 3, big: 2, small: 1 },
+      { places: 0, big: 0, small: 0 },
+      { places: 1, big: 0, small: 1 },
     ]);
     expect(stats).toEqual({ big: 2, small: 2, total: 4, stores: 2 });
-    expect(countsEqual({ a: { big: 1, small: 0 } }, { a: { big: 1, small: 0 } })).toBe(true);
-    expect(countsEqual({ a: { big: 1, small: 0 } }, {})).toBe(false);
-    expect(countsEqual({ a: { big: 0, small: 0 } }, {})).toBe(true);
+    expect(summarize([{ places: 5, big: 1, small: 1 }]).total).toBe(5);
+    expect(countsEqual({ a: { places: 0, big: 1, small: 0 } }, { a: { places: 0, big: 1, small: 0 } })).toBe(true);
+    expect(countsEqual({ a: { places: 1, big: 0, small: 0 } }, { a: { places: 0, big: 0, small: 0 } })).toBe(false);
+    expect(countsEqual({ a: { places: 0, big: 0, small: 0 } }, {})).toBe(true);
   });
 
   it('показывает удалённый магазин в дне, но не в справочнике', () => {
@@ -131,7 +132,7 @@ describe('counts', () => {
     };
     const entries = entriesFor(stores, day, baselineCounts(stores, day));
     const orphan = entries.find((entry) => entry.id === 'seed-01');
-    expect(orphan).toMatchObject({ name: 'Лахта Центр', big: 1, small: 2, orphan: true });
+    expect(orphan).toMatchObject({ name: 'Лахта Центр', places: 3, big: 1, small: 2, orphan: true });
     expect(entries[0]?.orphan).toBe(false);
   });
 });
@@ -197,6 +198,15 @@ describe('storage', () => {
     });
     expect(dirty?.stores.map((store) => store.name)).toEqual(['Альфа']);
     expect(dirty?.days['2026-02-31']).toBeUndefined();
-    expect(dirty?.days['2026-12-16']?.placements[0]).toMatchObject({ big: 0, small: 2 });
+    expect(dirty?.days['2026-12-16']?.placements[0]).toMatchObject({ places: 2, big: 0, small: 2 });
+    const withPlaces = sanitizePersisted({
+      stores: [{ id: 'a', name: 'Альфа', order: 0 }],
+      days: {
+        '2026-12-17': {
+          placements: [{ storeId: 'a', storeName: 'Альфа', places: 4, big: 1, small: 1 }],
+        },
+      },
+    });
+    expect(withPlaces?.days['2026-12-17']?.placements[0]).toMatchObject({ places: 4, big: 1, small: 1 });
   });
 });

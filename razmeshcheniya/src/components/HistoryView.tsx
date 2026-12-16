@@ -2,7 +2,7 @@ import { Copy, Trash2 } from 'lucide-react';
 import { useApp } from '../context';
 import { capitalize, formatDots, weekdayName } from '../dates';
 import { summarize } from '../model';
-import { pluralRu } from '../report';
+import { pluralPlaces, pluralRu } from '../report';
 
 export function HistoryView() {
   const { days, date, dirty, openDay, copySavedDay, askDeleteDay } = useApp();
@@ -43,6 +43,8 @@ export function HistoryView() {
                   <b className="c-big">{stats.big}</b> {pluralRu(stats.big, 'большое', 'больших', 'больших')}
                   <span>·</span>
                   <b className="c-small">{stats.small}</b> {pluralRu(stats.small, 'маленькое', 'маленьких', 'маленьких')}
+                  <span>·</span>
+                  <b className="c-places">{stats.total}</b> {pluralPlaces(stats.total)}
                 </p>
                 <div className="row-actions">
                   <button type="button" className="btn btn-secondary" onClick={() => openDay(record.date)}>

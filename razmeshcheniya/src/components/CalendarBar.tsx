@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useApp } from '../context';
+import { isActiveCount } from '../model';
 import {
   WEEK_HEADINGS,
   addDays,
@@ -17,7 +18,7 @@ import {
 function dayMark(days: ReturnType<typeof useApp>['days'], iso: string) {
   const day = days[iso];
   if (!day) return 'none';
-  return day.placements.some((item) => item.big > 0 || item.small > 0) ? 'filled' : 'empty';
+  return day.placements.some((item) => isActiveCount(item)) ? 'filled' : 'empty';
 }
 
 export function CalendarBar() {

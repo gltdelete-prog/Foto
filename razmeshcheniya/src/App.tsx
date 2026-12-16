@@ -69,7 +69,7 @@ function Shell() {
             <span className="small">
               <b>{app.stats.small}</b> {pluralRu(app.stats.small, 'маленькое', 'маленьких', 'маленьких')}
             </span>
-            <span>
+            <span className="places">
               <b>{app.stats.total}</b> {pluralPlaces(app.stats.total)}
             </span>
             <span>
